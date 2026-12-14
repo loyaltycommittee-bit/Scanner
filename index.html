@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Voucher QR Scanner</title>
+  <script src="https://unpkg.com/html5-qrcode" type="text/javascript"></script>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      margin: 0;
+      padding: 16px;
+      background: #111827;
+      color: #ffffff;
+      text-align: center;
+    }
+    h2 { margin: 8px 0 12px; font-size: 1.3rem; }
+    #reader {
+      width: 100%;
+      max-width: 420px;
+      margin: 0 auto 16px;
+      border-radius: 12px;
+      overflow: hidden;
+      background: #000;
+    }
+    #status-banner {
+      max-width: 420px;
+      margin: 0 auto 14px;
+      padding: 18px;
+      border-radius: 12px;
+      font-size: 1.15rem;
+      font-weight: bold;
+      display: none;
+    }
+    .accepted { background: #15803d; color: #ffffff; display: block !important; }
+    .claimed  { background: #b91c1c; color: #ffffff; display: block !important; }
+    .checking { background: #1d4ed8; color: #ffffff; display: block !important; }
+    button {
+      padding: 12px 20px;
+      font-size: 1rem;
+      border: none;
+      border-radius: 8px;
+      background: #374151;
+      color: #fff;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <h2>Voucher Scanner</h2>
+  <div id="status-banner"></div>
+  <div id="reader"></div>
+  <button id="scan-again-btn" onclick="resumeScanning()" style="display:none;">Scan Next Voucher</button>
+
+  <script>
+    const WEBHOOK_URL = "https://hook.eu1.make.com/6131o26va636x0cqnapk9pes1nxwt5zf";
+    const banner = document.getElementById("status-banner");
+    const scanAgainBtn = document.getElementById("scan-again-btn");
+    let isProcessing = false;
+    let lastCode = "";
+    let lastScanTime = 0;
+
+    function extractVoucherId(decodedText) {
+      try {
+        const parsed = new URL(decodedText);
+        const idParam = parsed.searchParams.get("id");
+        if (idParam) return idParam.trim();
+      } catch (_) {
+        // Not a full URL; treat raw text as the voucher ID
+      }
+      return decodedText.trim();
+    }
+
+    function showBanner(type, message) {
+      banner.className = type;
+      banner.textContent = message;
+    }
+
+    async function onScanSuccess(decodedText) {
+      const now = Date.now();
+      const voucherId = extractVoucherId(decodedText);
+      if (!voucherId || isProcessing) return;
+      if (voucherId === lastCode && now - lastScanTime < 3000) return;
+
+      isProcessing = true;
+      lastCode = voucherId;
+      lastScanTime = now;
+      scanAgainBtn.style.display = "none";
+      showBanner("checking", `Checking voucher ${voucherId}...`);
+
+      try {
+        await html5QrCode.pause(true);
+      } catch (_) {}
+
+      try {
+        const response = await fetch(`${WEBHOOK_URL}?id=${encodeURIComponent(voucherId)}`);
+        const replyText = (await response.text()).trim();
+
+        if (replyText.toLowerCase().includes("already claimed") || replyText.toLowerCase().includes("invalid")) {
+          showBanner("claimed", replyText || "Already Claimed or Invalid Voucher");
+        } else {
+          showBanner("accepted", replyText || `Accepted — ${voucherId}`);
+        }
+      } catch (err) {
+        showBanner("claimed", "Network error — check connection and retry");
+      }
+
+      scanAgainBtn.style.display = "inline-block";
+    }
+
+    function resumeScanning() {
+      banner.className = "";
+      banner.style.display = "none";
+      scanAgainBtn.style.display = "none";
+      isProcessing = false;
+      try {
+        html5QrCode.resume();
+      } catch (_) {}
+    }
+
+    const html5QrCode = new Html5Qrcode("reader");
+    html5QrCode.start(
+      { facingMode: "environment" },
+      { fps: 10, qrbox: { width: 240, height: 240 } },
+      onScanSuccess
+    ).catch(() => {
+      showBanner("claimed", "Camera permission denied or unavailable");
+    });
+  </script>
+</body>
+</html>
