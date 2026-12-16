@@ -54,6 +54,8 @@
 
   <script>
     const WEBHOOK_URL = "https://hook.eu1.make.com/6131o26va636x0cqnapk9pes1nxwt5zf";
+    const SCANNER_TOKEN = "Marketing@07"; // Replace with your own secret token
+
     const banner = document.getElementById("status-banner");
     const scanAgainBtn = document.getElementById("scan-again-btn");
     let isProcessing = false;
@@ -93,10 +95,15 @@
       } catch (_) {}
 
       try {
-        const response = await fetch(`${WEBHOOK_URL}?id=${encodeURIComponent(voucherId)}`);
+        const url = `${WEBHOOK_URL}?id=${encodeURIComponent(voucherId)}&token=${encodeURIComponent(SCANNER_TOKEN)}`;
+        const response = await fetch(url);
         const replyText = (await response.text()).trim();
 
-        if (replyText.toLowerCase().includes("already claimed") || replyText.toLowerCase().includes("invalid")) {
+        if (
+          replyText.toLowerCase().includes("already claimed") ||
+          replyText.toLowerCase().includes("invalid") ||
+          replyText.toLowerCase().includes("unauthorized")
+        ) {
           showBanner("claimed", replyText || "Already Claimed or Invalid Voucher");
         } else {
           showBanner("accepted", replyText || `Accepted — ${voucherId}`);
