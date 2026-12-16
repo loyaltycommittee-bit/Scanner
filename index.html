@@ -54,7 +54,7 @@
 
   <script>
     const WEBHOOK_URL = "https://hook.eu1.make.com/6131o26va636x0cqnapk9pes1nxwt5zf";
-    const SCANNER_TOKEN = "Marketing@07"; // Replace with your own secret token
+    const SCANNER_TOKEN = "Marketing@07";
 
     const banner = document.getElementById("status-banner");
     const scanAgainBtn = document.getElementById("scan-again-btn");
@@ -74,6 +74,8 @@
     }
 
     function showBanner(type, message) {
+      banner.style.backgroundColor = "";
+      banner.style.color = "";
       banner.className = type;
       banner.textContent = message;
     }
@@ -97,16 +99,20 @@
       try {
         const url = `${WEBHOOK_URL}?id=${encodeURIComponent(voucherId)}&token=${encodeURIComponent(SCANNER_TOKEN)}`;
         const response = await fetch(url);
-        const replyText = (await response.text()).trim();
+        const rawReply = (await response.text()).trim();
+        const plainText = rawReply.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+        const lower = plainText.toLowerCase();
 
-        if (
-          replyText.toLowerCase().includes("already claimed") ||
-          replyText.toLowerCase().includes("invalid") ||
-          replyText.toLowerCase().includes("unauthorized")
-        ) {
-          showBanner("claimed", replyText || "Already Claimed or Invalid Voucher");
+        if (response.status === 401 || lower.includes("unauthorized scanner")) {
+          showBanner("claimed", "Unauthorized Scanner");
+        } else if (lower.includes("already claimed") || lower.includes("invalid voucher")) {
+          showBanner("claimed", "Already Claimed or Invalid Voucher");
+          banner.style.backgroundColor = "#b45309";
+          banner.style.color = "#ffffff";
         } else {
-          showBanner("accepted", replyText || `Accepted — ${voucherId}`);
+          showBanner("accepted", `Accepted — Voucher Claimed (${voucherId})`);
+          banner.style.backgroundColor = "#15803d";
+          banner.style.color = "#ffffff";
         }
       } catch (err) {
         showBanner("claimed", "Network error — check connection and retry");
@@ -116,6 +122,8 @@
     }
 
     function resumeScanning() {
+      banner.style.backgroundColor = "";
+      banner.style.color = "";
       banner.className = "";
       banner.style.display = "none";
       scanAgainBtn.style.display = "none";
